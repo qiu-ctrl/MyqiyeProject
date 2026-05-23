@@ -1,0 +1,76 @@
+name: qiye_project
+
+services:
+  mysql:
+    image: docker.m.daocloud.io/mysql:8.0
+    container_name: qiye_project-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: 123456
+      MYSQL_DATABASE: enterprise_analysis
+      MYSQL_CHARSET: utf8mb4
+      MYSQL_COLLATION: utf8mb4_unicode_ci
+      LANG: C.UTF-8
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p123456"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: docker.m.daocloud.io/redis:7-alpine
+    container_name: qiye_project-redis
+    restart: always
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: ./my-project-backend
+      dockerfile: Dockerfile
+    image: qiye_project-backend
+    container_name: qiye_project-backend
+    restart: always
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./my-project-backend/.env
+    environment:
+      DB_HOST: qiye_project-mysql
+      DATABASE_URL: mysql+pymysql://root:123456@qiye_project-mysql:3306/enterprise_analysis?charset=utf8mb4
+      REDIS_HOST: qiye_project-redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./my-project-front
+      dockerfile: Dockerfile
+    image: qiye_project-frontend
+    container_name: qiye_project-frontend
+    restart: always
+    ports:
+      - "8081:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:
+  redis_data:
